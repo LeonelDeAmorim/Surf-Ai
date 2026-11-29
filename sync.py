@@ -4,8 +4,9 @@ import json
 import time
 import threading
 
+#WebSocket endpoint used to receive telemetry from the server
 WEBSOCKET_URL = "ws://127.0.0.1:8080/ws"
-
+#Max permitted time difference between a screenshot and its matched telemetry data
 MAX_MATCH_DIFFERENCE_MS = 10
 
 perf_before = time.perf_counter()
@@ -102,12 +103,12 @@ def capture_frames():
     )
 
     try:
-
+        #Start continuous screenshot capture
         camera.start(
             target_fps=0,
             video_mode=False
         )
-
+        #Continuously retrieve latest avalable screenshot
         while not stop_event.is_set():
 
             result = camera.get_latest_frame(
@@ -118,7 +119,7 @@ def capture_frames():
                 continue
 
             frame, frame_timestamp = result
-
+            #Ignore frames that have already been processed
             if frame_timestamp == last_frame_timestamp:
                 continue
 
@@ -214,6 +215,6 @@ def main():
         if collector_thread is not None:
             collector_thread.join(timeout=2)
 
-
+#Only execute the test when this file is run directly
 if __name__ == "__main__":
     main()
