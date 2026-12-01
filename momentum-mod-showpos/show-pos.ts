@@ -93,6 +93,16 @@ if (children.length > 0) {
     const moveType = MomentumMovementAPI.GetMoveType();
     const mapName = MapCacheAPI.GetMapName();
 
+    //Estimate the current physics tick using game time and tick interval
+    //When a map loads GetCurrentTime() jumps to approximately 64.020 seconds which aligns exactly with tick 4268 (64.02 / 15ms = 4268)
+    //This provides a tick aligned starting reference to estimate game tick occurance
+    //Since tick advances at approximately 15ms given our tick aligned start then dividing time by tick interval allows us to estimate the current game tick
+    //Testing showed that estimated tick transition occured closely with updates to player data that is tied to tick rate
+    let estimatedTick = null;
+    if( tickInterval > 0){
+        estimatedTick = Math.floor(gameTime / tickInterval);
+    }
+
     //Combine all the collected player/game information into a single sample
     //This object will be serialized into JSON before being sent to the local server
     const data = {
@@ -114,7 +124,7 @@ if (children.length > 0) {
     moveType: moveType,
     tickInterval: tickInterval,
     mapName: mapName,
-    estimatedTick: Math.floor(gameTime / tickInterval),
+    estimatedTick: estimatedTick,
     physicalButtons: physicalButtons
 };
 
