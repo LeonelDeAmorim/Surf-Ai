@@ -20,7 +20,6 @@ let activeRequests = 0;
 //Temporarily store collected telemetry samples until they are ready to be transmitted to the server
 let telemetryQueue = [];
 
-
 const ServerPost = () => {
     //Record the start time of telemetry collection for synchronization with captured frames
     const collectionTimestampMs = Date.now();
@@ -115,6 +114,7 @@ if (children.length > 0) {
     moveType: moveType,
     tickInterval: tickInterval,
     mapName: mapName,
+    estimatedTick: Math.floor(gameTime / tickInterval),
     physicalButtons: physicalButtons
 };
 
