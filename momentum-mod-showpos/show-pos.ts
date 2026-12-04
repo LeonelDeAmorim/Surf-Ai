@@ -14,15 +14,42 @@ const MAX_BATCH_WAIT_MS = 5;
 //The queue is limited to 50 samples to prevent unbounded memory growth
 const MAX_QUEUE_SIZE = 50;
 //Allow up to 15 HTTP requests to increase transmission throughput
-const MAX_CONCURRENT_REQUESTS = 15;
+const MAX_CONCURRENT_REQUESTS = 1;
 //Track the number of HTTP requests currently in progress
 let activeRequests = 0;
 //Temporarily store collected telemetry samples until they are ready to be transmitted to the server
 let telemetryQueue = [];
 
+let lastQueuedEstimatedTick = null;
+
 const ServerPost = () => {
     //Record the start time of telemetry collection for synchronization with captured frames
     const collectionTimestampMs = Date.now();
+
+
+    //Estimate the current physics tick using game time and tick interval
+    //When a map loads GetCurrentTime() jumps to approximately 64.020 seconds which aligns exactly with tick 4268 (64.02 / 15ms = 4268)
+    //This provides a tick aligned starting reference to estimate game tick occurance
+    //Since tick advances at approximately 15ms given our tick aligned start then dividing time by tick interval allows us to estimate the current game tick
+    //Testing showed that estimated tick transition occured closely with updates to player data that is tied to tick rate
+    const gameTime = MomentumMovementAPI.GetCurrentTime();
+    const tickInterval = MomentumMovementAPI.GetTickInterval();
+
+    if (tickInterval <=0){
+      return false;
+    }
+
+    const estimatedTick = Math.floor(gameTime / tickInterval);
+
+    if(!Number.isFinite(estimatedTick)){
+       return false;
+    }
+
+    if(estimatedTick === lastQueuedEstimatedTick){
+       return false;
+    }
+
+
 
 //Initialize position as null because the position may be unavailable in certain states such as during map selection
 //A valid position is assigned once it has been successfully extracted from the HUD
@@ -78,12 +105,10 @@ if (children.length > 0) {
     //Collect timer, game time, segment, checkpoint and tick interval information
     const timer = MomentumTimerAPI.GetObservedTimerStatus();
     const runTimer = timer.runTime;
-    const gameTime = MomentumMovementAPI.GetCurrentTime();
     const majorNum = timer.majorNum;
     const minorNum =timer.minorNum;
     const segmentsCount = timer.segmentsCount;
     const segmentCheckpointsCount  = timer.segmentCheckpointsCount;
-    const tickInterval = MomentumMovementAPI.GetTickInterval();
 
     //Collect statistics from the player's previous movement tick 
     const lastTick = MomentumMovementAPI.GetLastTickStats();
@@ -93,15 +118,7 @@ if (children.length > 0) {
     const moveType = MomentumMovementAPI.GetMoveType();
     const mapName = MapCacheAPI.GetMapName();
 
-    //Estimate the current physics tick using game time and tick interval
-    //When a map loads GetCurrentTime() jumps to approximately 64.020 seconds which aligns exactly with tick 4268 (64.02 / 15ms = 4268)
-    //This provides a tick aligned starting reference to estimate game tick occurance
-    //Since tick advances at approximately 15ms given our tick aligned start then dividing time by tick interval allows us to estimate the current game tick
-    //Testing showed that estimated tick transition occured closely with updates to player data that is tied to tick rate
-    let estimatedTick = null;
-    if( tickInterval > 0){
-        estimatedTick = Math.floor(gameTime / tickInterval);
-    }
+
 
     //Combine all the collected player/game information into a single sample
     //This object will be serialized into JSON before being sent to the local server
@@ -139,12 +156,16 @@ telemetryQueue.push({
     data: data,
     queuedAtMs: Date.now()
 });
+
+  lastQueuedEstimatedTick = estimatedTick;
+
+    return true; 
 };
 
 //Transmit queued telemetry sample to local server in batches
 //This allows for reduced HTTP request overhead by transmitting multiple telemetry samples in a single request 
 //Multiple requests can remain active simultaneously to increase transmission throughput
-const sendBatch = () => {
+const sendBatch = ( force = false) => {
     //Continue transmitting while there is available request capacity and queued telemetry
     while (
         activeRequests < MAX_CONCURRENT_REQUESTS &&
@@ -159,7 +180,7 @@ const sendBatch = () => {
 
         if (
             telemetryQueue.length < BATCH_SIZE &&
-            !batchExpired
+            !batchExpired && !force
         ) {
             return;
         }
@@ -180,13 +201,13 @@ const sendBatch = () => {
             //When request completes we decrement the active request counter and attempt to send next queued batch
             success: () => {
                 activeRequests--;
-                sendBatch();
+                sendBatch(true);
             },
             //If transmission fails release the request and continue processing the remaining queue
             //The failed batch is not retried so its samples are discarded
             error: () => {
                 activeRequests--;
-                sendBatch();
+                sendBatch(true);
             }
         } as any);
     }
@@ -194,10 +215,9 @@ const sendBatch = () => {
 
 //Main telemetry loop which continuously collects telemetry, attempts to transmit queued samples and schedules the next collection cycle 
  const requestLoop = () => {
+    const newTick = ServerPost();
 
-    ServerPost();
-
-    sendBatch();
+    sendBatch(newTick);
 
     $.Schedule(COLLECTION_INTERVAL_SECONDS, requestLoop);
 };
