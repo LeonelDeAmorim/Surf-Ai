@@ -8,8 +8,6 @@ import { getTextShadowFast } from 'common/hud-customizer';
 //The following transmission settings were selected through benchmarking to balance throughput and frame synchronization latency
 //Set collection interval to 0 so we can collect telemetry as frequently as Panorama's scheduler allows
 const COLLECTION_INTERVAL_SECONDS = 0;
-//The queue is limited to 50 samples to prevent unbounded memory growth
-const MAX_QUEUE_SIZE = 50;
 //Allow only 1 HTTP requests 
 const MAX_CONCURRENT_REQUESTS = 1;
 //Track the number of HTTP requests currently in progress
@@ -142,13 +140,7 @@ if (children.length > 0) {
     physicalButtons: physicalButtons
 };
 
-//Prevent telemetry queue from growing beyond its configured max size
-//If the queue is full then discard the oldest sample to make room for newest data, prioritizing recent player information
-if (telemetryQueue.length >= MAX_QUEUE_SIZE) {
-    telemetryQueue.shift();
-}
-//Store telemetry sample alongside the time it entered the queue
-//The queue timestamp is used to enforce the maximum batching delay
+//Queue the individual telemetry sample until a HTTP request is avaliable  
 telemetryQueue.push({
     data: data,
 });
@@ -158,12 +150,10 @@ telemetryQueue.push({
     return true; 
 };
 
-//Transmit queued telemetry sample to local server in batches
-//This allows for reduced HTTP request overhead by transmitting multiple telemetry samples in a single request 
-//Multiple requests can remain active simultaneously to increase transmission throughput
-const sendBatch = () => {
+//Transmit queued telemetry sample to local server 
+const sendSample  = () => {
     //Continue transmitting while there is available request capacity and queued telemetry
-    while (
+    if (
         activeRequests < MAX_CONCURRENT_REQUESTS &&
         telemetryQueue.length > 0
     ) {
@@ -172,23 +162,23 @@ const sendBatch = () => {
         //Increment the active request counter before transmission ensuring the configured max number of concurrent HTTP request limit is enforced
         activeRequests++;
 
-        //Send the telemetry batch to the local Node.js server using an HTTP POST request
-        //Convert the batch into JSON so the server can parse and process the samples
-        $.AsyncWebRequest('http://127.0.0.1:8080/batch', {
+        //Send one telemetry sample to the local Node.js server using an HTTP POST request
+        //Convert the sample into JSON so the server can parse and process 
+        $.AsyncWebRequest('http://127.0.0.1:8080/sample', {
             type: 'POST',
             data: {
                 payload: JSON.stringify(queuedSample.data)
             },
-            //When request completes we decrement the active request counter and attempt to send next queued batch
+            //When request completes we decrement the active request counter and attempt to send next queued sample
             success: () => {
                 activeRequests--;
-                sendBatch();
+                sendSample ();
             },
             //If transmission fails release the request and continue processing the remaining queue
-            //The failed batch is not retried so its samples are discarded
+            //The failed sample is not retried so its samples are discarded
             error: () => {
                 activeRequests--;
-                sendBatch();
+                sendSample ();
             }
         } as any);
     }
@@ -199,7 +189,7 @@ const sendBatch = () => {
     const newTick = ServerPost();
 
     if(newTick){
-        sendBatch();
+        sendSample();
     }
 
     $.Schedule(COLLECTION_INTERVAL_SECONDS, requestLoop);
