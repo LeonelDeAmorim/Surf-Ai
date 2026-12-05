@@ -55,7 +55,7 @@ const server = http.createServer((req, res) => {
         });
     }
 //Receive one player telemetry sample through an HTTP POST request
-if (req.method === "POST" && req.url === "/batch") {
+if (req.method === "POST" && req.url === "/sample") {
     let body = "";
 
     req.on("data", chunk => {
@@ -64,7 +64,7 @@ if (req.method === "POST" && req.url === "/batch") {
 
     req.on("end", () => {
         try {
-            //Parse the request body to extract the serialized telemetry batch
+            //Parse the request body to extract the serialized telemetry sample
             const formData = querystring.parse(body);
             const rawPayload = formData.payload;
 
@@ -88,7 +88,7 @@ if (req.method === "POST" && req.url === "/batch") {
                 });
             }
 
-            //Record when the server finished receiving the batch
+            //Record when the server finished receiving the sample
             const serverReceivedAtMs = Date.now();
 
 
@@ -104,7 +104,7 @@ if (req.method === "POST" && req.url === "/batch") {
                     latestData = sample;
                 }
             
-            //Broadcast the processed batch to connected python clients after processing is complete
+            //Broadcast the processed sample to connected python clients after processing is complete
             broadcastTelemetry(sample);
             return sendJSON(res, 200, {
                 ok: true,
