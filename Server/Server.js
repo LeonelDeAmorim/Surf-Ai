@@ -23,15 +23,15 @@ function sendJSON(res, statusCode, data){
     res.end(JSON.stringify(data));
 }
 //Broadcast accepted telemetry samples to all currently connected WebSocket clients
-function broadcastTelemetry(samples) {
+function broadcastTelemetry(sample) {
     //Skip broadcasting if there are no connected WebSocket clients
     if (wss.clients.size === 0) return;
-    //Package the telemetry samples into a JSON message for Python to process
+    //Package the telemetry sample into a JSON message for Python to process
     const message = JSON.stringify({
         type: "telemetry",
-        samples: samples
+        sample: sample
     });
-    //Send the telemetry batch to every connected client with an open connection
+    //Send the telemetry sample to every connected client with an open connection
     for (const client of wss.clients) {
         if (client.readyState === WebSocket.OPEN) {
             client.send(message, error => {
@@ -54,7 +54,7 @@ const server = http.createServer((req, res) => {
             timestampMs: Date.now(),
         });
     }
-//Receive batches of player telemetry samples through an HTTP POST request
+//Receive one player telemetry sample through an HTTP POST request
 if (req.method === "POST" && req.url === "/batch") {
     let body = "";
 
@@ -64,7 +64,7 @@ if (req.method === "POST" && req.url === "/batch") {
 
     req.on("end", () => {
         try {
-            //Parse the request body to extract serialized telemetry batch
+            //Parse the request body to extract the serialized telemetry batch
             const formData = querystring.parse(body);
             const rawPayload = formData.payload;
 
@@ -74,39 +74,24 @@ if (req.method === "POST" && req.url === "/batch") {
                 });
             }
 
-            const batch = JSON.parse(rawPayload);
+            const data = JSON.parse(rawPayload);
 
             if (
-                !Array.isArray(batch) ||
-                batch.length === 0 ||
-                batch.length > 100
-            ) {
+                data === null ||
+               typeof data !== "object" ||
+               Array.isArray(data) ||
+               typeof data.timestampMs !== "number" ||
+               !Number.isFinite(data.timestampMs)
+            ){
                 return sendJSON(res, 400, {
-                    error: "Batch must contain between 1 and 100 samples."
+                    error: "Invalid telemetry sample"
                 });
             }
 
-            // Validate every sample before storing anything
-            for (const data of batch) {
-                if (
-                    data === null ||
-                    typeof data !== "object" ||
-                    Array.isArray(data) ||
-                    typeof data.timestampMs !== "number" ||
-                    !Number.isFinite(data.timestampMs)
-                ) {
-                    return sendJSON(res, 400, {
-                        error: "Invalid telemetry sample in batch."
-                    });
-                }
-            }
             //Record when the server finished receiving the batch
             const serverReceivedAtMs = Date.now();
-            //Store the validated samples after assigning server-side metadata
-            const acceptedSamples = [];
 
-            for (const data of batch) {
-                //Assign each sample a unique ID and calculate its transport delay
+
                 const sample = {
                     ...data,
                     sampleId: nextSampleId++,
@@ -114,25 +99,24 @@ if (req.method === "POST" && req.url === "/batch") {
                     transportDelayMs:
                         serverReceivedAtMs - data.timestampMs
                 };
-                acceptedSamples.push(sample);
                 //Keep the sample with the newest timestamp as the server's latest telemetry data
                 if(latestData === null || sample.timestampMs >= latestData.timestampMs){
                     latestData = sample;
                 }
-            }
+            
             //Broadcast the processed batch to connected python clients after processing is complete
-            broadcastTelemetry(acceptedSamples);
+            broadcastTelemetry(sample);
             return sendJSON(res, 200, {
                 ok: true,
-                accepted: batch.length,
-                latestSampleId: latestData.sampleId
+                accepted: 1,
+                latestSampleId: sample.sampleId
             });
 
         } catch (error) {
-            console.error("Failed to process telemetry batch:", error.message);
+            console.error("Failed to process telemetry sample:", error.message);
 
             return sendJSON(res, 400, {
-                error: "Invalid telemetry batch."
+                error: "Invalid telemetry sample."
             });
         }
     });
