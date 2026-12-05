@@ -8,12 +8,9 @@ import { getTextShadowFast } from 'common/hud-customizer';
 //The following transmission settings were selected through benchmarking to balance throughput and frame synchronization latency
 //Set collection interval to 0 so we can collect telemetry as frequently as Panorama's scheduler allows
 const COLLECTION_INTERVAL_SECONDS = 0;
-//Samples are sent in batches of 5, with a maximum wait of 5ms before sending an incomplete batch
-const BATCH_SIZE = 5;
-const MAX_BATCH_WAIT_MS = 5;
 //The queue is limited to 50 samples to prevent unbounded memory growth
 const MAX_QUEUE_SIZE = 50;
-//Allow up to 15 HTTP requests to increase transmission throughput
+//Allow only 1 HTTP requests 
 const MAX_CONCURRENT_REQUESTS = 1;
 //Track the number of HTTP requests currently in progress
 let activeRequests = 0;
@@ -154,7 +151,6 @@ if (telemetryQueue.length >= MAX_QUEUE_SIZE) {
 //The queue timestamp is used to enforce the maximum batching delay
 telemetryQueue.push({
     data: data,
-    queuedAtMs: Date.now()
 });
 
   lastQueuedEstimatedTick = estimatedTick;
@@ -165,29 +161,14 @@ telemetryQueue.push({
 //Transmit queued telemetry sample to local server in batches
 //This allows for reduced HTTP request overhead by transmitting multiple telemetry samples in a single request 
 //Multiple requests can remain active simultaneously to increase transmission throughput
-const sendBatch = ( force = false) => {
+const sendBatch = () => {
     //Continue transmitting while there is available request capacity and queued telemetry
     while (
         activeRequests < MAX_CONCURRENT_REQUESTS &&
         telemetryQueue.length > 0
     ) {
-        const oldestQueuedAtMs = telemetryQueue[0].queuedAtMs;
-        //Check whether the oldest queued sample has exceeded the maximum allowed batching delay
-        //If not enough samples have accumulated then wait briefly for additional samples
-        //Once max wait reached we send the available samples
-        const batchExpired =
-            Date.now() - oldestQueuedAtMs >= MAX_BATCH_WAIT_MS;
+        const queuedSample = telemetryQueue.shift();
 
-        if (
-            telemetryQueue.length < BATCH_SIZE &&
-            !batchExpired && !force
-        ) {
-            return;
-        }
-        //Remove up to BATCH_SIZE samples from the queue to create the next batch
-        //splice() removes the sample from the queue so they cannot be included in another request
-        const queuedBatch = telemetryQueue.splice(0, BATCH_SIZE);
-        const batch = queuedBatch.map(item => item.data);
         //Increment the active request counter before transmission ensuring the configured max number of concurrent HTTP request limit is enforced
         activeRequests++;
 
@@ -196,18 +177,18 @@ const sendBatch = ( force = false) => {
         $.AsyncWebRequest('http://127.0.0.1:8080/batch', {
             type: 'POST',
             data: {
-                payload: JSON.stringify(batch)
+                payload: JSON.stringify(queuedSample.data)
             },
             //When request completes we decrement the active request counter and attempt to send next queued batch
             success: () => {
                 activeRequests--;
-                sendBatch(true);
+                sendBatch();
             },
             //If transmission fails release the request and continue processing the remaining queue
             //The failed batch is not retried so its samples are discarded
             error: () => {
                 activeRequests--;
-                sendBatch(true);
+                sendBatch();
             }
         } as any);
     }
@@ -217,7 +198,9 @@ const sendBatch = ( force = false) => {
  const requestLoop = () => {
     const newTick = ServerPost();
 
-    sendBatch(newTick);
+    if(newTick){
+        sendBatch();
+    }
 
     $.Schedule(COLLECTION_INTERVAL_SECONDS, requestLoop);
 };
