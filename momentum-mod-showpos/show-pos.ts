@@ -8,13 +8,13 @@ import { getTextShadowFast } from 'common/hud-customizer';
 //The following transmission settings were selected through benchmarking to balance throughput and frame synchronization latency
 //Set collection interval to 0 so we can collect telemetry as frequently as Panorama's scheduler allows
 const COLLECTION_INTERVAL_SECONDS = 0;
-//Allow only 1 HTTP requests 
+//Limit the HTTP transmission to one active request at a time  
 const MAX_CONCURRENT_REQUESTS = 1;
 //Track the number of HTTP requests currently in progress
 let activeRequests = 0;
 //Temporarily store collected telemetry samples until they are ready to be transmitted to the server
 let telemetryQueue = [];
-
+//Store the last estimated tick to prevent duplicate telemetry samples within same tick
 let lastQueuedEstimatedTick = null;
 
 const ServerPost = () => {
@@ -29,7 +29,7 @@ const ServerPost = () => {
     //Testing showed that estimated tick transition occured closely with updates to player data that is tied to tick rate
     const gameTime = MomentumMovementAPI.GetCurrentTime();
     const tickInterval = MomentumMovementAPI.GetTickInterval();
-
+    //Skip collection if tick interval is less thne or equal to 0
     if (tickInterval <=0){
       return false;
     }
@@ -39,7 +39,7 @@ const ServerPost = () => {
     if(!Number.isFinite(estimatedTick)){
        return false;
     }
-
+    //Only collect one telemetry sample per estimated tick
     if(estimatedTick === lastQueuedEstimatedTick){
        return false;
     }
@@ -157,6 +157,7 @@ const sendSample  = () => {
         activeRequests < MAX_CONCURRENT_REQUESTS &&
         telemetryQueue.length > 0
     ) {
+        //Remove the oldest queued sample to maintain the order in which telemetry was collected
         const queuedSample = telemetryQueue.shift();
 
         //Increment the active request counter before transmission ensuring the configured max number of concurrent HTTP request limit is enforced
@@ -184,14 +185,13 @@ const sendSample  = () => {
     }
 };
 
-//Main telemetry loop which continuously collects telemetry, attempts to transmit queued samples and schedules the next collection cycle 
+//Main telemetry loop which continuously collects telemetry, attempts to transmit queued samples and schedules the next collection cycle continuously
  const requestLoop = () => {
     const newTick = ServerPost();
 
     if(newTick){
         sendSample();
     }
-
     $.Schedule(COLLECTION_INTERVAL_SECONDS, requestLoop);
 };
 
