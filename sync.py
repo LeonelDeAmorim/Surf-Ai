@@ -13,6 +13,8 @@ perf_before = time.perf_counter()
 wall_time = time.time()
 perf_after = time.perf_counter()
 
+Frame_Buffer_Duration_MS = 25
+
 perf_midpoint = (perf_before + perf_after) / 2
 
 WALL_CLOCK_OFFSET_SECONDS = wall_time - perf_midpoint
@@ -135,6 +137,8 @@ def capture_frames():
 
             frame_id += 1
 
+        with  data_lock:
+
             frames.append({
                 "frameId": frame_id,
 
@@ -146,6 +150,9 @@ def capture_frames():
                 "frameReadyPerfNs": frame_ready_perf_ns,
 
             })
+            oldest_allowed_timestamp = (timestamp_ms - Frame_Buffer_Duration_MS)
+            while( frames and frame[0]["timestampMS"] < oldest_allowed_timestamp):
+                frames.pop(0)
 
     finally:
 
