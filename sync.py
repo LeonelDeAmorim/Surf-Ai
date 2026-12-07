@@ -53,14 +53,12 @@ def telemetry_collector(ws):
             if data.get("type") != "telemetry":
                 continue
 
-            samples = data.get("samples", [])
+            sample = data.get("sample")
 
-            if not samples:
+            if not sample:
                 continue
 
             with data_lock:
-
-                for sample in samples:
 
                     sample_id = sample.get("sampleId")
 
