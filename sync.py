@@ -28,11 +28,11 @@ frames = []
 telemetry_samples = []
 sample_available_perf_ns = {}
 
-data_lock = threading.Lock()
+data_condition = threading.Condition()
 stop_event = threading.Event()
 
 last_sample_id = 0
-
+synchronized_pairs = []
 
 def telemetry_collector(ws):
     global last_sample_id
@@ -60,8 +60,8 @@ def telemetry_collector(ws):
             if not sample:
                 continue
 
-            with data_lock:
-
+            with data_condition:
+                    
                     sample_id = sample.get("sampleId")
 
                     if sample_id is None:
@@ -75,6 +75,8 @@ def telemetry_collector(ws):
                     sample_available_perf_ns[sample_id] = available_at_ns
 
                     last_sample_id = sample_id
+
+                    data_condition.notify_all()
 
         except websocket.WebSocketTimeoutException:
             continue
@@ -137,22 +139,25 @@ def capture_frames():
 
             frame_id += 1
 
-        with  data_lock:
+            with  data_condition:
 
-            frames.append({
-                "frameId": frame_id,
+                frames.append({
 
-                 "image": frame,
-                "timestampMs": timestamp_ms,
+                    "frameId": frame_id,
 
-                "capturePerfNs": frame_present_perf_ns,
+                    "image": frame,
 
-                "frameReadyPerfNs": frame_ready_perf_ns,
+                    "timestampMs": timestamp_ms,
 
-            })
-            oldest_allowed_timestamp = (timestamp_ms - Frame_Buffer_Duration_MS)
-            while( frames and frame[0]["timestampMS"] < oldest_allowed_timestamp):
-                frames.pop(0)
+                    "capturePerfNs": frame_present_perf_ns,
+
+                    "frameReadyPerfNs": frame_ready_perf_ns,
+                })
+                oldest_allowed_timestamp = (timestamp_ms - Frame_Buffer_Duration_MS)
+                while( frames and frames[0]["timestampMs"] < oldest_allowed_timestamp):
+                 frames.pop(0)
+
+                data_condition.notify_all()
 
     finally:
 
@@ -162,7 +167,95 @@ def capture_frames():
     print("DXcam screenshot capture stopped.")
 
 
+
+def match_samples():
+    print("[Sync] Matching thread started.")
+
+    while not stop_event.is_set():
+
+        with data_condition:
+
+            # Wait until both buffers contain data
+            while (
+                not stop_event.is_set()
+                and (not telemetry_samples or not frames)
+            ):
+                data_condition.wait(timeout=0.5)
+
+            if stop_event.is_set():
+                break
+
+            # Process the oldest telemetry sample first
+            telemetry = telemetry_samples[0]
+
+            telemetry_timestamp = telemetry["timestampMs"]
+
+            # Find the earliest frame at or after the telemetry timestamp
+            candidate = None
+
+            for frame in frames:
+                frame_timestamp = frame["timestampMs"]
+
+                difference = frame_timestamp - telemetry_timestamp
+
+                # Frames are stored chronologically.
+                # Once a frame is too late, no later frame can match.
+                if difference > MAX_MATCH_DIFFERENCE_MS:
+                    break
+
+                if difference >= 0:
+                    candidate = frame
+                    break
+
+            # No eligible frame has arrived yet.
+            if candidate is None:
+
+                latest_frame_timestamp = frames[-1]["timestampMs"]
+
+                # If the newest frame is still within the permitted
+                # window, wait for another screenshot.
+                if latest_frame_timestamp < (
+                    telemetry_timestamp + MAX_MATCH_DIFFERENCE_MS
+                ):
+                    data_condition.wait(timeout=0.5)
+                    continue
+
+                # The matching window has passed.
+                # Discard this telemetry sample.
+                telemetry_samples.pop(0)
+                print("[Sync] No matching frame found.")
+                continue
+
+            # Calculate the difference between the two timestamps
+            difference = (
+                candidate["timestampMs"] - telemetry_timestamp
+            )
+
+            # Create the synchronized pair
+            pair = {
+                "sampleId": telemetry["sampleId"],
+                "telemetry": telemetry,
+                "frame": candidate,
+                "frameDifferenceMs": difference,
+                "pairReadyPerfNs": time.perf_counter_ns()
+            }
+
+            # Remove both items so neither is reused
+            telemetry_samples.pop(0)
+            frames.remove(candidate)
+
+            synchronized_pairs.append(pair)
+
+            print(
+                f"[Sync] Pair ready | "
+                f"Sample: {pair['sampleId']} | "
+                f"Frame difference: {difference:.3f} ms"
+            )
+
+    print("[Sync] Matching thread stopped.")
+
 def main():
+    matcher_thread = None
 
     global last_sample_id
 
@@ -204,21 +297,33 @@ def main():
 
         collector_thread.start()
 
+        matcher_thread = threading.Thread(
+          target=match_samples,
+           daemon=True
+        )
+
+        matcher_thread.start()
+
         capture_frames()
 
     except Exception as error:
 
         print(f"Test error: {error}")
-
+       
     finally:
 
         stop_event.set()
+
+        with data_condition:
+            data_condition.notify_all()
 
         if ws is not None:
             ws.close()
 
         if collector_thread is not None:
             collector_thread.join(timeout=2)
+        if matcher_thread is not None:
+            matcher_thread.join(timeout=2)
 
 #Only execute the test when this file is run directly
 if __name__ == "__main__":
