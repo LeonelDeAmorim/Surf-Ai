@@ -6,7 +6,7 @@ import threading
 
 #WebSocket endpoint used to receive telemetry from the server
 WEBSOCKET_URL = "ws://127.0.0.1:8080/ws"
-#Max permitted time difference between a screenshot and its matched telemetry data
+#Maximum permitted time difference between a screenshot and its matched telemetry data
 MAX_MATCH_DIFFERENCE_MS = 10
 
 perf_before = time.perf_counter()
