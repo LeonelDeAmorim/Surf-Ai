@@ -3,6 +3,7 @@ import websocket
 import json
 import time
 import threading
+from collections import deque
 
 #WebSocket endpoint used to receive telemetry from the server
 WEBSOCKET_URL = "ws://127.0.0.1:8080/ws"
@@ -13,7 +14,7 @@ perf_before = time.perf_counter()
 wall_time = time.time()
 perf_after = time.perf_counter()
 
-Frame_Buffer_Duration_MS = 25
+Frame_Buffer_Duration_MS = 50
 
 perf_midpoint = (perf_before + perf_after) / 2
 
@@ -24,8 +25,8 @@ print(
     f"{(perf_after - perf_before) * 500:.3f} ms"
 )
 
-frames = []
-telemetry_samples = []
+frames = deque()
+telemetry_samples = deque()
 sample_available_perf_ns = {}
 
 data_condition = threading.Condition()
@@ -155,7 +156,7 @@ def capture_frames():
                 })
                 oldest_allowed_timestamp = (timestamp_ms - Frame_Buffer_Duration_MS)
                 while( frames and frames[0]["timestampMs"] < oldest_allowed_timestamp):
-                 frames.pop(0)
+                 frames.popleft()
 
                 data_condition.notify_all()
 
@@ -180,7 +181,7 @@ def match_samples():
                 not stop_event.is_set()
                 and (not telemetry_samples or not frames)
             ):
-                data_condition.wait(timeout=0.5)
+                data_condition.wait(timeout=0.005)
 
             if stop_event.is_set():
                 break
@@ -217,12 +218,12 @@ def match_samples():
                 if latest_frame_timestamp < (
                     telemetry_timestamp + MAX_MATCH_DIFFERENCE_MS
                 ):
-                    data_condition.wait(timeout=0.5)
+                    data_condition.wait(timeout=0.005)
                     continue
 
                 # The matching window has passed.
                 # Discard this telemetry sample.
-                telemetry_samples.pop(0)
+                telemetry_samples.popleft()
                 print("[Sync] No matching frame found.")
                 continue
 
@@ -241,8 +242,11 @@ def match_samples():
             }
 
             # Remove both items so neither is reused
-            telemetry_samples.pop(0)
-            frames.remove(candidate)
+            telemetry_samples.popleft()
+            while frames and frame[0] is not candidate:
+                frames.popleft()
+
+            frames.popleft()
 
             synchronized_pairs.append(pair)
 
