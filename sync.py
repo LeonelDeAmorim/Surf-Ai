@@ -241,9 +241,9 @@ def match_samples():
                 "pairReadyPerfNs": time.perf_counter_ns()
             }
 
-            # Remove both items so neither is reused
+            # Remove frames
             telemetry_samples.popleft()
-            while frames and frame[0] is not candidate:
+            while frames and frames[0] is not candidate:
                 frames.popleft()
 
             frames.popleft()
