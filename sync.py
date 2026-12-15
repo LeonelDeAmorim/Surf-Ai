@@ -47,36 +47,35 @@ def telemetry_collector(ws):
 
         try:
             message = ws.recv()
-
+            #Stop receiving if the Websocket connection is closed 
             if message is None:
                 print("[WebSocket] Connection closed.")
                 break
-
-           
-
+            #Decode the JSON message
             data = json.loads(message)
+            #Ignore messages that are not telemetry 
             if data.get("type") != "telemetry":
                 continue
-
+            #Extract the telemetry sample    
             sample = data.get("sample")
-
+            #Ignore messages that do not contain valid sample
             if not sample:
                 continue
-
+            
             with data_condition:
-                    
+                    #Retrieve the unique ID assigned to this sample
                     sample_id = sample.get("sampleId")
-
+                    #If no assigned ID we ignore the sample
                     if sample_id is None:
                         continue
-
+                    #Ignore samples we already  received
                     if sample_id <= last_sample_id:
                         continue
-
+                    #Add new telemetry sample
                     telemetry_samples.append(sample)
-
+                    #Update the most recent received sample ID
                     last_sample_id = sample_id
-
+                    #Notify threads that new telemetry is available
                     data_condition.notify_all()
 
         except websocket.WebSocketTimeoutException:
@@ -95,10 +94,11 @@ def telemetry_collector(ws):
     print("[WebSocket] Telemetry collector stopped.")
 
 def capture_frames():
+    #Track the timestamp of the previous schreenshot
     last_frame_timestamp = None
 
     print("DXcam screenshot capture started.")
-
+    #Initialize DXcam
     camera = dxcam.create(
         output_color="BGRA",
         output_idx=0
@@ -305,17 +305,19 @@ def main():
         print(f"Test error: {error}")
        
     finally:
-
+        #Signal all running threads to shutdown
         stop_event.set()
-
+        #Notify any threads waiting on shared condition
         with data_condition:
             data_condition.notify_all()
 
+        #Close websocket connection
         if ws is not None:
             ws.close()
 
         if collector_thread is not None:
             collector_thread.join(timeout=2)
+
         if matcher_thread is not None:
             matcher_thread.join(timeout=2)
 
