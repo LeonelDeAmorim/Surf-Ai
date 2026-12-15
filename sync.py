@@ -7,14 +7,14 @@ from collections import deque
 
 #WebSocket endpoint used to receive telemetry from the server
 WEBSOCKET_URL = "ws://127.0.0.1:8080/ws"
-#Maximum permitted time difference between a screenshot and its matched telemetry data
+#Maximum permitted time difference between a screenshot and its matched telemetry data in milliseconds
 MAX_MATCH_DIFFERENCE_MS = 10
+#Maximum duration of frames retained in the frame buffer
+FRAME_BUFFER_DURATION_MS = 50
 
 perf_before = time.perf_counter()
 wall_time = time.time()
 perf_after = time.perf_counter()
-
-FRAME_BUFFER_DURATION_MS = 50
 
 perf_midpoint = (perf_before + perf_after) / 2
 
@@ -25,20 +25,24 @@ print(
     f"{(perf_after - perf_before) * 500:.3f} ms"
 )
 
+#Store captured frames along with timestamp
 frames = deque()
+#Store telemetry sample received
 telemetry_samples = deque()
 
 data_condition = threading.Condition()
+#Singals all running threads when program shouold shutdown
 stop_event = threading.Event()
-
+#Recently received telemetry ID to prevent duplicate or outdated sampled from being processed
 last_sample_id = 0
+#Store successfully synchronized screenshot and telemetry pair
 synchronized_pairs = []
 
 def telemetry_collector(ws):
     global last_sample_id
 
     print("[WebSocket] Telemetry collector started.")
-
+    #Coontinously receive telemetry unstil shutdown is requested
     while not stop_event.is_set():
 
         try:
