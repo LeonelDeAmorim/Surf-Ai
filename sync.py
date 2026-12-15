@@ -14,7 +14,7 @@ perf_before = time.perf_counter()
 wall_time = time.time()
 perf_after = time.perf_counter()
 
-Frame_Buffer_Duration_MS = 50
+FRAME_BUFFER_DURATION_MS = 50
 
 perf_midpoint = (perf_before + perf_after) / 2
 
@@ -43,7 +43,6 @@ def telemetry_collector(ws):
 
         try:
             message = ws.recv()
-            available_at_ns = time.perf_counter_ns()
 
             if message is None:
                 print("[WebSocket] Connection closed.")
@@ -122,12 +121,9 @@ def capture_frames():
             if frame_timestamp == last_frame_timestamp:
                 continue
 
-            frame_present_perf_ns = int(
-                frame_timestamp * 1_000_000_000
-            )
+        
             last_frame_timestamp = frame_timestamp
 
-            frame_ready_perf_ns = time.perf_counter_ns()
            
             timestamp_ms = (
                 frame_timestamp
@@ -144,7 +140,7 @@ def capture_frames():
                     "timestampMs": timestamp_ms,
 
                 })
-                oldest_allowed_timestamp = (timestamp_ms - Frame_Buffer_Duration_MS)
+                oldest_allowed_timestamp = (timestamp_ms - FRAME_BUFFER_DURATION_MS)
                 while( frames and frames[0]["timestampMs"] < oldest_allowed_timestamp):
                  frames.popleft()
 
