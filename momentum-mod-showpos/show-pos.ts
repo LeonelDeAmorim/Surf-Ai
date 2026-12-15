@@ -15,7 +15,7 @@ let activeRequests = 0;
 //Temporarily store collected telemetry samples until they are ready to be transmitted to the server
 let telemetryQueue = [];
 //Store the last estimated tick to prevent duplicate telemetry samples within same tick
-let lastQueuedEstimatedTick = null;
+let lastEstimatedTick = null;
 
 const ServerPost = () => {
     //Record the start time of telemetry collection for synchronization with captured frames
@@ -40,7 +40,7 @@ const ServerPost = () => {
        return false;
     }
     //Only collect one telemetry sample per estimated tick
-    if(estimatedTick === lastQueuedEstimatedTick){
+    if(estimatedTick === lastEstimatedTick){
        return false;
     }
 
@@ -145,7 +145,7 @@ telemetryQueue.push({
     data: data,
 });
 
-  lastQueuedEstimatedTick = estimatedTick;
+  lastEstimatedTick = estimatedTick;
 
     return true; 
 };
