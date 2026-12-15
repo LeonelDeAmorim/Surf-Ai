@@ -21,7 +21,6 @@ const ServerPost = () => {
     //Record the start time of telemetry collection for synchronization with captured frames
     const collectionTimestampMs = Date.now();
 
-
     //Estimate the current physics tick using game time and tick interval
     //When a map loads GetCurrentTime() jumps to approximately 64.020 seconds which aligns exactly with tick 4268 (64.02 / 15ms = 4268)
     //This provides a tick aligned starting reference to estimate game tick occurance
@@ -43,7 +42,6 @@ const ServerPost = () => {
     if(estimatedTick === lastEstimatedTick){
        return false;
     }
-
 
 
 //Initialize position as null because the position may be unavailable in certain states such as during map selection
@@ -88,7 +86,6 @@ if (children.length > 0) {
     }
 }
 
-
     //Collect the player's current movement state
     const angles = MomentumPlayerAPI.GetAngles();
     const velocity = MomentumPlayerAPI.GetVelocity();
@@ -101,7 +98,7 @@ if (children.length > 0) {
     const timer = MomentumTimerAPI.GetObservedTimerStatus();
     const runTimer = timer.runTime;
     const majorNum = timer.majorNum;
-    const minorNum =timer.minorNum;
+    const minorNum = timer.minorNum;
     const segmentsCount = timer.segmentsCount;
     const segmentCheckpointsCount  = timer.segmentCheckpointsCount;
 
@@ -112,8 +109,6 @@ if (children.length > 0) {
     const physicalButtons = MomentumInputAPI.GetButtons().physicalButtons;
     const moveType = MomentumMovementAPI.GetMoveType();
     const mapName = MapCacheAPI.GetMapName();
-
-
 
     //Combine all the collected player/game information into a single sample
     //This object will be serialized into JSON before being sent to the local server
@@ -141,9 +136,7 @@ if (children.length > 0) {
 };
 
 //Queue the individual telemetry sample until a HTTP request is avaliable  
-telemetryQueue.push({
-    data: data,
-});
+telemetryQueue.push(data);
 
   lastEstimatedTick = estimatedTick;
 
@@ -151,7 +144,7 @@ telemetryQueue.push({
 };
 
 //Transmit queued telemetry sample to local server 
-const sendSample  = () => {
+const sendSample = () => {
     //Continue transmitting while there is available request capacity and queued telemetry
     if (
         activeRequests < MAX_CONCURRENT_REQUESTS &&
@@ -168,7 +161,7 @@ const sendSample  = () => {
         $.AsyncWebRequest('http://127.0.0.1:8080/sample', {
             type: 'POST',
             data: {
-                payload: JSON.stringify(queuedSample.data)
+                payload: JSON.stringify(queuedSample)
             },
             //When request completes we decrement the active request counter and attempt to send next queued sample
             success: () => {
