@@ -27,7 +27,6 @@ print(
 
 frames = deque()
 telemetry_samples = deque()
-sample_available_perf_ns = {}
 
 data_condition = threading.Condition()
 stop_event = threading.Event()
@@ -73,8 +72,6 @@ def telemetry_collector(ws):
 
                     telemetry_samples.append(sample)
 
-                    sample_available_perf_ns[sample_id] = available_at_ns
-
                     last_sample_id = sample_id
 
                     data_condition.notify_all()
@@ -95,7 +92,6 @@ def telemetry_collector(ws):
     print("[WebSocket] Telemetry collector stopped.")
 
 def capture_frames():
-    frame_id = 0
     last_frame_timestamp = None
 
     print("DXcam screenshot capture started.")
@@ -138,21 +134,15 @@ def capture_frames():
                 + WALL_CLOCK_OFFSET_SECONDS
             ) * 1000
 
-            frame_id += 1
 
             with  data_condition:
 
                 frames.append({
 
-                    "frameId": frame_id,
-
                     "image": frame,
 
                     "timestampMs": timestamp_ms,
 
-                    "capturePerfNs": frame_present_perf_ns,
-
-                    "frameReadyPerfNs": frame_ready_perf_ns,
                 })
                 oldest_allowed_timestamp = (timestamp_ms - Frame_Buffer_Duration_MS)
                 while( frames and frames[0]["timestampMs"] < oldest_allowed_timestamp):
