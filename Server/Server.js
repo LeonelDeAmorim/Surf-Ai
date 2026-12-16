@@ -7,9 +7,6 @@ const querystring = require("querystring");
 //Import the ws library to enable Websocket communication with python
 const WebSocket = require("ws");
 
-//Store the most recently received player telemetry sample
-let latestData= null;
-
 //Assign a unique, sequential ID to each accepted telemetry sample
 let nextSampleId = 1;
 
@@ -43,17 +40,9 @@ function broadcastTelemetry(sample) {
     }
 }
 
-
 //Create the HTTP server and handle incoming requests
 const server = http.createServer((req, res) => {
 
-    //Server Health check endpoint to verify that the server is running
-    if (req.method === "GET" && req.url === "/health") {
-        return sendJSON(res, 200, {
-            status: "online",
-            timestampMs: Date.now(),
-        });
-    }
 //Receive one player telemetry sample through an HTTP POST request
 if (req.method === "POST" && req.url === "/sample") {
     let body = "";
@@ -88,21 +77,10 @@ if (req.method === "POST" && req.url === "/sample") {
                 });
             }
 
-            //Record when the server finished receiving the sample
-            const serverReceivedAtMs = Date.now();
-
-
                 const sample = {
                     ...data,
                     sampleId: nextSampleId++,
-                    serverReceivedAtMs: serverReceivedAtMs,
-                    transportDelayMs:
-                        serverReceivedAtMs - data.timestampMs
                 };
-                //Keep the sample with the newest timestamp as the server's latest telemetry data
-                if(latestData === null || sample.timestampMs >= latestData.timestampMs){
-                    latestData = sample;
-                }
             
             //Broadcast the processed sample to connected python clients after processing is complete
             broadcastTelemetry(sample);
@@ -143,11 +121,9 @@ server.on("upgrade", (req, socket, head) => {
         wss.emit("connection", ws, req);
     });
 });
-
 // Handle new Python connections
 wss.on("connection", ws => {
     console.log("[WebSocket] Python client connected.");
-
     // Tell Python the latest sample ID so it can avoid old data
     ws.send(JSON.stringify({
         type: "connected",
