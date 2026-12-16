@@ -228,7 +228,6 @@ def match_samples():
                 "telemetry": telemetry,
                 "frame": candidate,
                 "frameDifferenceMs": difference,
-                "pairReadyPerfNs": time.perf_counter_ns()
             }
 
             # Remove frames
