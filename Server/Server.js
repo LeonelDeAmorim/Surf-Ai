@@ -17,6 +17,7 @@ function sendJSON(res, statusCode, data){
         "Content-Type": "application/json",
         "Cache-Control": "no-store"
     });
+    //Serialize the response data into JSON and send to requesting client
     res.end(JSON.stringify(data));
 }
 //Broadcast accepted telemetry samples to all currently connected WebSocket clients
@@ -39,7 +40,6 @@ function broadcastTelemetry(sample) {
         }
     }
 }
-
 //Create the HTTP server and handle incoming requests
 const server = http.createServer((req, res) => {
 
@@ -56,15 +56,15 @@ if (req.method === "POST" && req.url === "/sample") {
             //Parse the request body to extract the serialized telemetry sample
             const formData = querystring.parse(body);
             const rawPayload = formData.payload;
-
+            //Reject the request if the expected payload is missing or not a string
             if (typeof rawPayload !== "string") {
                 return sendJSON(res, 400, {
                     error: "Missing or invalid payload."
                 });
             }
-
+            //Deserialize the payload into JS object
             const data = JSON.parse(rawPayload);
-
+            //Validate that the payload is an object containing valid timestamp
             if (
                 data === null ||
                typeof data !== "object" ||
@@ -76,7 +76,6 @@ if (req.method === "POST" && req.url === "/sample") {
                     error: "Invalid telemetry sample"
                 });
             }
-
                 const sample = {
                     ...data,
                     sampleId: nextSampleId++,
@@ -123,17 +122,18 @@ server.on("upgrade", (req, socket, head) => {
 });
 // Handle new Python connections
 wss.on("connection", ws => {
+    //Display when a python client successfully a websocket connection
     console.log("[WebSocket] Python client connected.");
     // Tell Python the latest sample ID so it can avoid old data
     ws.send(JSON.stringify({
         type: "connected",
         latestSampleId: nextSampleId - 1
     }));
-
+    //Display when python client disconnects from websocket
     ws.on("close", () => {
         console.log("[WebSocket] Python client disconnected.");
     });
-
+    //Display an error associated with websocket connection
     ws.on("error", error => {
         console.error("[WebSocket] Error:", error.message);
     });
