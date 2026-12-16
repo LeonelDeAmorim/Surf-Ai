@@ -5,7 +5,6 @@ import { getTextShadowFast } from 'common/hud-customizer';
 //Enable cl_showpos through the Panorama API to expose player position coordinates through the HUD
  GameInterfaceAPI.ConsoleCommand('cl_showpos 1');
 
-//The following transmission settings were selected through benchmarking to balance throughput and frame synchronization latency
 //Set collection interval to 0 so we can collect telemetry as frequently as Panorama's scheduler allows
 const COLLECTION_INTERVAL_SECONDS = 0;
 //Limit the HTTP transmission to one active request at a time  
@@ -22,7 +21,7 @@ const ServerPost = () => {
     const collectionTimestampMs = Date.now();
 
     //Estimate the current physics tick using game time and tick interval
-    //When a map loads GetCurrentTime() jumps to approximately 64.020 seconds which aligns exactly with tick 4268 (64.02 / 15ms = 4268)
+    //When a map loads GetCurrentTime() jumps to approximately 64.020 seconds which aligns with tick 4268 (64.02 / 15ms = 4268)
     //This provides a tick aligned starting reference to estimate game tick occurance
     //Since tick advances at approximately 15ms given our tick aligned start then dividing time by tick interval allows us to estimate the current game tick
     //Testing showed that estimated tick transition occured closely with updates to player data that is tied to tick rate
@@ -54,6 +53,7 @@ const children = cp.Children();
 
 //Locate the panel containing the cl_showpos position display
 if (children.length > 0) {
+    
     const showPosPanel = children[0];
     const labels = showPosPanel.Children();
 
