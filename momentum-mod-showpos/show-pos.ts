@@ -22,12 +22,12 @@ const ServerPost = () => {
 
     //Estimate the current physics tick using game time and tick interval
     //When a map loads GetCurrentTime() jumps to approximately 64.020 seconds which aligns with tick 4268 (64.02 / 15ms = 4268)
-    //This provides a tick aligned starting reference to estimate game tick occurance
+    //This provides a tick aligned starting reference to estimate game tick occurrence
     //Since tick advances at approximately 15ms given our tick aligned start then dividing time by tick interval allows us to estimate the current game tick
     //Testing showed that estimated tick transition occured closely with updates to player data that is tied to tick rate
     const gameTime = MomentumMovementAPI.GetCurrentTime();
     const tickInterval = MomentumMovementAPI.GetTickInterval();
-    //Skip collection if tick interval is less thne or equal to 0
+    //Skip collection if tick interval is less then or equal to 0
     if (tickInterval <=0){
       return false;
     }
@@ -135,7 +135,7 @@ if (children.length > 0) {
     physicalButtons: physicalButtons
 };
 
-//Queue the individual telemetry sample until a HTTP request is avaliable  
+//Queue the individual telemetry sample until a HTTP request is available  
 telemetryQueue.push(data);
 
   lastEstimatedTick = estimatedTick;

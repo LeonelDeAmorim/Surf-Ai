@@ -31,7 +31,7 @@ frames = deque()
 telemetry_samples = deque()
 
 data_condition = threading.Condition()
-#Singals all running threads when program shouold shutdown
+#Signals all running threads when program shouold shutdown
 stop_event = threading.Event()
 #Recently received telemetry ID to prevent duplicate or outdated sampled from being processed
 last_sample_id = 0
@@ -42,7 +42,7 @@ def telemetry_collector(ws):
     global last_sample_id
 
     print("[WebSocket] Telemetry collector started.")
-    #Coontinously receive telemetry unstil shutdown is requested
+    #Continuously receive telemetry unstil shutdown is requested
     while not stop_event.is_set():
 
         try:
