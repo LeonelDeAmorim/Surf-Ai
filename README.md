@@ -18,5 +18,6 @@ A highly optimized Python pipeline that streams real-time player positions (`XYZ
 -Open3D
 -CV2
 -DXcam
+-pydirectinput
 
 
