@@ -6,6 +6,7 @@ time.sleep(3)
 
 print("Holding A")
 pydirectinput.keyDown("a")
+
 time.sleep(0.5)
 pydirectinput.keyUp("a")
 
